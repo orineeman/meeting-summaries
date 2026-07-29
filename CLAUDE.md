@@ -44,22 +44,31 @@ Both API calls go through Next.js API routes — keys are never exposed to the c
 
 ```
 app/
-  page.tsx                 — main screen (Recorder → ProcessingView → SummaryView)
+  page.tsx                 — main screen (Recorder → ProcessingView → AnalysisOptionsView → SummaryView)
   history/page.tsx         — past meetings list
   summary/[id]/page.tsx    — view one past meeting
   api/
     transcribe/route.ts    — POST audio → Groq Whisper → transcript
-    summarize/route.ts     — POST transcript → Claude → structured summary
+    analyze/route.ts       — POST transcript → Claude → meeting type + tailored analysis options
+    summarize/route.ts     — POST transcript (+ chosen analysisOption) → Claude → structured summary
 components/
   Recorder.tsx             — record button, live timer
-  ProcessingView.tsx       — progress steps UI
+  ProcessingView.tsx       — progress steps UI (transcribing / analyzing / summarizing / done)
+  AnalysisOptionsView.tsx  — lets user pick which angle to summarize from (RTL/Hebrew UI)
   SummaryView.tsx          — renders summary + Copy/Share/Email/Save actions
   HistoryList.tsx          — list of saved meetings
 lib/
   storage.ts               — localStorage CRUD for Meeting objects
   whisper.ts               — Groq/OpenAI Whisper API client
-  claude.ts                — Anthropic SDK + summary prompt
+  claude.ts                — Anthropic SDK; getAnalysisOptions() + summarizeTranscript()
 ```
+
+## Flow
+
+1. Record audio → `/api/transcribe` (Groq Whisper) → transcript
+2. Transcript → `/api/analyze` (Claude) → meeting type + 3–4 tailored analysis options (best-effort: on failure, falls straight through to a quick summary)
+3. User picks an option in `AnalysisOptionsView` → `/api/summarize` (Claude), with the chosen option's label/description appended to the system prompt to focus the summary
+4. Result saved to localStorage and shown in `SummaryView`
 
 ## Summary format
 
