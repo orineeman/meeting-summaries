@@ -11,6 +11,7 @@ const en = {
   'error.NO_TRANSCRIPT': 'No transcript provided',
   'error.ANALYZE_FAILED': 'Analysis failed. Please try again.',
   'error.SUMMARIZE_FAILED': 'Summarization failed. Please try again.',
+  'error.RECORDING_TOO_SHORT': 'Recording is too short to transcribe reliably. Please record for at least a couple of seconds and try again.',
   'error.UNKNOWN': 'Something went wrong',
 
   'recorder.record': 'Record',
@@ -58,6 +59,7 @@ const he: DictionaryShape = {
   'error.NO_TRANSCRIPT': 'לא סופק תמלול',
   'error.ANALYZE_FAILED': 'הניתוח נכשל. נסה שוב.',
   'error.SUMMARIZE_FAILED': 'הסיכום נכשל. נסה שוב.',
+  'error.RECORDING_TOO_SHORT': 'ההקלטה קצרה מדי לתמלול אמין. הקלט לפחות כמה שניות ונסה שוב.',
   'error.UNKNOWN': 'משהו השתבש',
 
   'recorder.record': 'הקלטה',

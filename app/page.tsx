@@ -15,6 +15,9 @@ import { TranslationKey } from '@/lib/i18n/dictionary'
 
 type Phase = 'idle' | 'transcribing' | 'analyzing' | 'choosing' | 'summarizing' | 'done' | 'error'
 
+// Below this, Whisper tends to hallucinate text unrelated to what was said instead of failing outright.
+const MIN_RECORDING_SEC = 2
+
 function errorKey(code: string): TranslationKey {
   return (code === 'NO_AUDIO' ||
     code === 'TRANSCRIBE_FAILED' ||
@@ -35,9 +38,16 @@ export default function Home() {
   const [analysisOptions, setAnalysisOptions] = useState<MeetingAnalysis | null>(null)
 
   async function handleRecordingComplete(blob: Blob, duration: number) {
-    setPhase('transcribing')
     setErrorMsg(null)
     setDurationSec(duration)
+
+    if (duration < MIN_RECORDING_SEC) {
+      setErrorMsg(t('error.RECORDING_TOO_SHORT'))
+      setPhase('error')
+      return
+    }
+
+    setPhase('transcribing')
 
     try {
       const transcribeForm = new FormData()

@@ -33,7 +33,9 @@ Bullet list of decisions made.
 ## Open Questions
 Bullet list of unresolved questions.
 
-Be concise. Use the same language as the transcript throughout, including headers. Do not add commentary outside the Markdown.`
+Be concise. Use the same language as the transcript throughout, including headers. Do not add commentary outside the Markdown.
+
+If the transcript is empty, too short, or too garbled to summarize meaningfully, do not reply conversationally or ask clarifying questions — still return the Markdown structure above with only a "## Summary" section (translate the header too), noting briefly that the recording was too short or unclear to transcribe. Write that note in {{FALLBACK_LANGUAGE}}, since the transcript's language could not be determined.`
 
 const ANALYZE_SYSTEM_PROMPT = `You are a meeting analysis expert. Given a meeting transcript:
 1. Identify the type of meeting (e.g., team standup, strategy session, client meeting, 1-on-1, retrospective, etc.)
@@ -53,6 +55,11 @@ Response format:
     {"id": "option_2", "label": "...", "description": "..."}
   ]
 }`
+
+const FALLBACK_LANGUAGE_NAME: Record<Locale, string> = {
+  he: 'Hebrew',
+  en: 'English',
+}
 
 function getDefaultFallback(locale: Locale): MeetingAnalysis {
   return locale === 'he'
@@ -94,11 +101,13 @@ export async function getAnalysisOptions(transcript: string, locale: Locale): Pr
 
 export async function summarizeTranscript(
   transcript: string,
+  locale: Locale,
   analysisOption?: AnalysisOption,
 ): Promise<string> {
-  const systemPrompt = analysisOption
-    ? `${SUMMARY_SYSTEM_PROMPT}\n\nFocus your analysis on: ${analysisOption.label} — ${analysisOption.description}`
-    : SUMMARY_SYSTEM_PROMPT
+  let systemPrompt = SUMMARY_SYSTEM_PROMPT.replace('{{FALLBACK_LANGUAGE}}', FALLBACK_LANGUAGE_NAME[locale])
+  if (analysisOption) {
+    systemPrompt += `\n\nFocus your analysis on: ${analysisOption.label} — ${analysisOption.description}`
+  }
 
   const message = await client.messages.create({
     model: 'claude-haiku-4-5',
