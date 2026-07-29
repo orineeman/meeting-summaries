@@ -23,9 +23,26 @@ function errorKey(code: string): TranslationKey {
     code === 'TRANSCRIBE_FAILED' ||
     code === 'NO_TRANSCRIPT' ||
     code === 'ANALYZE_FAILED' ||
-    code === 'SUMMARIZE_FAILED'
+    code === 'SUMMARIZE_FAILED' ||
+    code === 'DIARIZATION_FAILED'
     ? (`error.${code}` as const)
     : 'error.UNKNOWN')
+}
+
+const DIARIZATION_POLL_INTERVAL_MS = 3000
+
+function sleep(ms: number) {
+  return new Promise((resolve) => setTimeout(resolve, ms))
+}
+
+async function pollDiarizedTranscription(jobId: string): Promise<{ transcript: string; speakerCount: number }> {
+  for (;;) {
+    const res = await fetch(`/api/transcribe/status?id=${jobId}`)
+    if (!res.ok) throw new Error((await res.json()).code)
+    const data = await res.json()
+    if (data.status === 'completed') return { transcript: data.transcript, speakerCount: data.speakerCount }
+    await sleep(DIARIZATION_POLL_INTERVAL_MS)
+  }
 }
 
 export default function Home() {
@@ -35,9 +52,10 @@ export default function Home() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
   const [transcript, setTranscript] = useState<string | null>(null)
   const [durationSec, setDurationSec] = useState<number>(0)
+  const [speakerCount, setSpeakerCount] = useState<number | undefined>(undefined)
   const [analysisOptions, setAnalysisOptions] = useState<MeetingAnalysis | null>(null)
 
-  async function handleRecordingComplete(blob: Blob, duration: number) {
+  async function handleRecordingComplete(blob: Blob, duration: number, diarize: boolean) {
     setErrorMsg(null)
     setDurationSec(duration)
 
@@ -52,20 +70,32 @@ export default function Home() {
     try {
       const transcribeForm = new FormData()
       transcribeForm.append('audio', blob, 'recording.webm')
+      if (diarize) transcribeForm.append('diarize', 'true')
       const transcribeRes = await fetch('/api/transcribe', {
         method: 'POST',
         body: transcribeForm,
       })
       if (!transcribeRes.ok) throw new Error((await transcribeRes.json()).code)
-      const { transcript: text } = await transcribeRes.json()
+      const transcribeData = await transcribeRes.json()
+
+      let text: string
+      let speakers: number | undefined
+      if (diarize) {
+        const result = await pollDiarizedTranscription(transcribeData.jobId)
+        text = result.transcript
+        speakers = result.speakerCount
+      } else {
+        text = transcribeData.transcript
+      }
       setTranscript(text)
+      setSpeakerCount(speakers)
 
       setPhase('analyzing')
 
       const analyzeRes = await fetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transcript: text }),
+        body: JSON.stringify({ transcript: text, speakerCount: speakers }),
       })
       // analyze is best-effort — if it fails, fall through to a quick summary
       if (analyzeRes.ok) {
@@ -112,6 +142,7 @@ export default function Home() {
       title,
       transcript: text,
       summary,
+      speakerCount,
     }
 
     saveMeeting(newMeeting)
@@ -125,6 +156,7 @@ export default function Home() {
     setErrorMsg(null)
     setTranscript(null)
     setAnalysisOptions(null)
+    setSpeakerCount(undefined)
   }
 
   return (

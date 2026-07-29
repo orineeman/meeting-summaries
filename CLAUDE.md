@@ -1,13 +1,14 @@
 # Meeting Summaries App
 
-Records meetings in the browser, transcribes via Groq Whisper, summarizes via Claude Haiku, and lets you copy/share/email the result.
+Records meetings in the browser, transcribes via Groq Whisper (or AssemblyAI when speaker diarization is needed), summarizes via Claude Haiku, and lets you copy/share/email the result.
 
 ## Stack
 
 - **Next.js 14** (App Router) — web app + API routes in one repo
 - **TypeScript** + **Tailwind CSS**
 - **MediaRecorder API** — browser-native audio capture (works on iOS 14.3+, Android Chrome)
-- **Groq Whisper** — speech-to-text, free tier, fast; fallback to OpenAI Whisper
+- **Groq Whisper** — speech-to-text, free tier, fast; fallback to OpenAI Whisper; used when the participant count is 1
+- **AssemblyAI** — speech-to-text + speaker diarization; used when the participant count is 2+ (see "Speaker diarization" below)
 - **Claude Haiku 4.5** (Anthropic) — meeting summarization
 - **localStorage** — meeting history, no backend DB
 - **PWA** — installable from browser on mobile/desktop
@@ -28,6 +29,7 @@ Copy `.env.example` → `.env.local` and fill in the keys:
 GROQ_API_KEY=        # from console.groq.com (free tier)
 ANTHROPIC_API_KEY=   # from console.anthropic.com
 # OPENAI_API_KEY=    # optional fallback if GROQ_API_KEY is unset
+ASSEMBLYAI_API_KEY=  # from assemblyai.com — used for speaker diarization when recording "with others"
 ```
 
 Both API calls go through Next.js API routes — keys are never exposed to the client.
@@ -36,7 +38,8 @@ Both API calls go through Next.js API routes — keys are never exposed to the c
 
 | Step | Service | Cost |
 |---|---|---|
-| Transcription | Groq Whisper | Free (40 hrs/month) |
+| Transcription (1 participant) | Groq Whisper | Free (40 hrs/month) |
+| Transcription + diarization (2+ participants) | AssemblyAI | ~$0.15–0.27/hr |
 | Summarization | Claude Haiku 4.5 | ~$0.006 per meeting |
 | Hosting | Vercel free tier | Free |
 
@@ -49,11 +52,12 @@ app/
   history/page.tsx         — past meetings list
   summary/[id]/page.tsx    — view one past meeting
   api/
-    transcribe/route.ts    — POST audio → Groq Whisper → transcript
-    analyze/route.ts       — POST transcript → Claude → meeting type + tailored analysis options
+    transcribe/route.ts    — POST audio → Groq Whisper → transcript; or, if `diarize=true`, kicks off an async AssemblyAI job and returns a jobId
+    transcribe/status/route.ts — GET ?id=jobId → polls AssemblyAI, returns transcript + speakerCount once the diarization job completes
+    analyze/route.ts       — POST transcript (+ speakerCount) → Claude → meeting type + tailored analysis options
     summarize/route.ts     — POST transcript (+ chosen analysisOption) → Claude → structured summary
 components/
-  Recorder.tsx             — record button, live timer
+  Recorder.tsx             — record button, live timer, participant-count stepper
   ProcessingView.tsx       — progress steps UI (transcribing / analyzing / summarizing / done)
   AnalysisOptionsView.tsx  — lets user pick which angle to summarize from
   SummaryView.tsx          — renders summary + Copy/Share/Email/Save actions
@@ -61,7 +65,7 @@ components/
   LocaleToggle.tsx         — manual UI-language switch (see "UI language" below)
 lib/
   storage.ts               — localStorage CRUD for Meeting objects
-  whisper.ts               — Groq/OpenAI Whisper API client
+  whisper.ts               — Groq/OpenAI Whisper client + AssemblyAI diarization client (startDiarizedTranscription / getDiarizedTranscriptionStatus)
   claude.ts                — Anthropic SDK; getAnalysisOptions() + summarizeTranscript()
   errors.ts                — apiError() helper; API routes return stable error codes, never raw upstream text
   i18n/                    — UI chrome translation dictionary, locale resolution, LocaleProvider/useLocale()
@@ -70,10 +74,12 @@ proxy.ts                   — resolves UI locale per request (geo/query/cookie)
 
 ## Flow
 
-1. Record audio → `/api/transcribe` (Groq Whisper) → transcript
-2. Transcript → `/api/analyze` (Claude) → meeting type + 3–4 tailored analysis options (best-effort: on failure, falls straight through to a quick summary)
-3. User picks an option in `AnalysisOptionsView` → `/api/summarize` (Claude), with the chosen option's label/description appended to the system prompt to focus the summary
-4. Result saved to localStorage and shown in `SummaryView`
+1. Record audio, setting the participant-count stepper in `Recorder` (default 2).
+   - Count of 1 → `/api/transcribe` (Groq Whisper) → transcript, same as before. AssemblyAI is never called.
+   - Count of 2+ → `/api/transcribe` with `diarize=true` kicks off an AssemblyAI job and returns a `jobId`; the client polls `/api/transcribe/status` until it completes, getting back a speaker-labeled transcript (`Speaker A: ...`) and an actual `speakerCount` (auto-detected — the entered count only decides whether to diarize, it isn't passed to AssemblyAI as a hint).
+2. Transcript (+ `speakerCount` if diarized) → `/api/analyze` (Claude) → meeting type + 3–4 tailored analysis options (best-effort: on failure, falls straight through to a quick summary). A fixed extra option is always appended — this one isn't Claude-generated: **meeting management feedback** when `speakerCount > 1`, or **feedback on this talk** otherwise (covers both solo recordings and diarized recordings where only one person ended up speaking).
+3. User picks an option in `AnalysisOptionsView` → `/api/summarize` (Claude). The two fixed options each use a dedicated system prompt instead of the standard summary prompt — one critiques *how the meeting was run* (facilitation, speaking-time balance), the other critiques *the talk itself* (clarity, unfinished/unclear points, content suggestions) — otherwise the chosen option's label/description is appended to the standard summary prompt to focus it.
+4. Result saved to localStorage (including `speakerCount` if known) and shown in `SummaryView`
 
 ## Summary format
 
@@ -97,6 +103,38 @@ Claude returns structured Markdown in a single language — whatever language th
 ```
 
 Only sections with content are emitted. This is independent of the UI chrome language below — an English meeting recorded from Israel still gets an English summary.
+
+## Speaker diarization
+
+Groq/OpenAI Whisper don't support speaker diarization at all — they only ever return a flat
+transcript string. Real "who said what" requires a different provider, so diarization is gated on
+the participant-count stepper in `Recorder` (default 2), purely to avoid paying for it when it's
+just one person talking:
+
+- **Count = 1** — unchanged Groq/OpenAI Whisper path, free tier, plain transcript. AssemblyAI is
+  never called.
+- **Count ≥ 2** — routed through AssemblyAI instead, which returns speaker-labeled `utterances`.
+  `lib/whisper.ts` joins these into a `Speaker A: ...\nSpeaker B: ...` transcript and derives a
+  `speakerCount` from the distinct speaker labels. The number the user entered is only used for
+  this free/paid routing decision — it is *not* forwarded to AssemblyAI as a `speakers_expected`
+  hint, since AssemblyAI's own docs warn an incorrect exact count can hurt diarization accuracy;
+  actual speaker count is auto-detected.
+
+AssemblyAI transcription is async (upload → create job → poll), which can exceed a serverless
+function's duration for longer recordings, so it's split across two calls instead of blocking one:
+`POST /api/transcribe` (with `diarize=true`) kicks off the job and returns a `jobId` immediately;
+`app/page.tsx` then polls `GET /api/transcribe/status?id=jobId` every few seconds (still shown as
+the same "transcribing" step in `ProcessingView`) until AssemblyAI reports `completed`.
+
+`speakerCount` flows into `/api/analyze`, which always appends one **fixed** analysis option (not
+Claude-generated, so it's available in both locales without an extra API round-trip):
+"meeting management feedback" when the (actual, AssemblyAI-detected) `speakerCount > 1`, otherwise
+"feedback on this talk" — which covers genuinely solo recordings as well as diarized recordings
+where AssemblyAI only detected one speaker. Selecting one of these in `/api/summarize` swaps in a
+dedicated system prompt (`MEETING_MANAGEMENT_SYSTEM_PROMPT` / `COMMUNICATION_FEEDBACK_SYSTEM_PROMPT`
+in `lib/claude.ts`) that critiques *how the meeting was run* or *how the talk itself could be
+improved* (clarity, unfinished/unclear points, content suggestions) — instead of the regular
+content summary.
 
 ## UI language (i18n)
 

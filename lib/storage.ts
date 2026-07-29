@@ -5,6 +5,7 @@ export interface Meeting {
   title: string
   transcript: string
   summary: string
+  speakerCount?: number
 }
 
 const KEY = 'meeting-summaries'
