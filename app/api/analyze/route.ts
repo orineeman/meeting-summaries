@@ -1,16 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getAnalysisOptions } from '@/lib/claude'
+import { apiError } from '@/lib/errors'
+import { isLocale, LOCALE_HEADER } from '@/lib/i18n/locale'
 
 export async function POST(req: NextRequest) {
   try {
     const { transcript } = await req.json()
     if (!transcript || typeof transcript !== 'string') {
-      return NextResponse.json({ error: 'No transcript provided' }, { status: 400 })
+      return apiError('NO_TRANSCRIPT', 400)
     }
-    const result = await getAnalysisOptions(transcript)
+    const localeHeader = req.headers.get(LOCALE_HEADER)
+    const locale = isLocale(localeHeader) ? localeHeader : 'en'
+    const result = await getAnalysisOptions(transcript, locale)
     return NextResponse.json(result)
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return apiError('ANALYZE_FAILED', 500, err)
   }
 }

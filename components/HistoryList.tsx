@@ -1,25 +1,23 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import Link from 'next/link'
-import { listMeetings, deleteMeeting, Meeting } from '@/lib/storage'
+import { listMeetings, deleteMeeting, getServerMeetings, subscribe } from '@/lib/storage'
+import { useLocale } from '@/lib/i18n/LocaleProvider'
 
 export default function HistoryList() {
-  const [meetings, setMeetings] = useState<Meeting[]>([])
-
-  useEffect(() => {
-    setMeetings(listMeetings())
-  }, [])
+  const { t, locale } = useLocale()
+  const meetings = useSyncExternalStore(subscribe, listMeetings, getServerMeetings)
+  const localeTag = locale === 'he' ? 'he-IL' : 'en-US'
 
   function handleDelete(id: string) {
     deleteMeeting(id)
-    setMeetings(listMeetings())
   }
 
   if (meetings.length === 0) {
     return (
       <p className="text-gray-400 text-sm text-center py-12">
-        No saved meetings yet.
+        {t('history.empty')}
       </p>
     )
   }
@@ -28,7 +26,7 @@ export default function HistoryList() {
     <ul className="flex flex-col gap-3">
       {meetings.map((m) => {
         const durationMin = Math.ceil(m.durationSec / 60)
-        const date = new Date(m.createdAt).toLocaleDateString()
+        const date = new Date(m.createdAt).toLocaleDateString(localeTag)
         return (
           <li
             key={m.id}
@@ -45,7 +43,7 @@ export default function HistoryList() {
             <button
               onClick={() => handleDelete(m.id)}
               className="text-gray-300 hover:text-red-400 transition-colors text-lg shrink-0"
-              aria-label="Delete"
+              aria-label={t('history.deleteAria')}
             >
               ✕
             </button>

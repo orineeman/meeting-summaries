@@ -8,9 +8,17 @@ export interface Meeting {
 }
 
 const KEY = 'meeting-summaries'
+const EMPTY: Meeting[] = []
+const listeners = new Set<() => void>()
 
-function getAll(): Meeting[] {
-  if (typeof window === 'undefined') return []
+let cache: Meeting[] | null = null
+
+function notify(): void {
+  listeners.forEach((listener) => listener())
+}
+
+function readAll(): Meeting[] {
+  if (typeof window === 'undefined') return EMPTY
   try {
     return JSON.parse(localStorage.getItem(KEY) ?? '[]')
   } catch {
@@ -18,25 +26,39 @@ function getAll(): Meeting[] {
   }
 }
 
-function saveAll(meetings: Meeting[]): void {
+function writeAll(meetings: Meeting[]): void {
   localStorage.setItem(KEY, JSON.stringify(meetings))
+  cache = null
+  notify()
+}
+
+export function subscribe(listener: () => void): () => void {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
 }
 
 export function listMeetings(): Meeting[] {
-  return getAll().sort(
-    (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-  )
+  if (cache === null) {
+    cache = readAll().sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    )
+  }
+  return cache
+}
+
+export function getServerMeetings(): Meeting[] {
+  return EMPTY
 }
 
 export function getMeeting(id: string): Meeting | undefined {
-  return getAll().find((m) => m.id === id)
+  return listMeetings().find((m) => m.id === id)
 }
 
 export function saveMeeting(meeting: Meeting): void {
-  const all = getAll().filter((m) => m.id !== meeting.id)
-  saveAll([meeting, ...all])
+  const all = readAll().filter((m) => m.id !== meeting.id)
+  writeAll([meeting, ...all])
 }
 
 export function deleteMeeting(id: string): void {
-  saveAll(getAll().filter((m) => m.id !== id))
+  writeAll(readAll().filter((m) => m.id !== id))
 }

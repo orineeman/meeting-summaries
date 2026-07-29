@@ -1,4 +1,5 @@
 import Anthropic from '@anthropic-ai/sdk'
+import { Locale } from './i18n/locale'
 
 const client = new Anthropic()
 
@@ -15,24 +16,24 @@ export interface MeetingAnalysis {
 
 const SUMMARY_SYSTEM_PROMPT = `You are a professional meeting summarizer. Given a meeting transcript, produce a concise, accurate structured summary in the SAME LANGUAGE as the transcript.
 
-Return only valid Markdown with these sections (omit any section that has no content):
+Return only valid Markdown with these sections, in this order (omit any section that has no content). Write every section header in a single language only — the same language as the transcript. Do not write bilingual or slash-separated headers (e.g. do not write "Summary / סיכום"); pick one language and use it consistently for all headers:
 
-## Summary / סיכום
+## Summary
 2–3 sentence high-level overview.
 
-## Key Points / נקודות עיקריות
+## Key Points
 Bullet list of the most important points raised.
 
-## Action Items / אקשן איטמס
+## Action Items
 Checkbox list: - [ ] [person if known] — [task] — [deadline if mentioned]
 
-## Decisions / החלטות
+## Decisions
 Bullet list of decisions made.
 
-## Open Questions / נושאים פתוחים
+## Open Questions
 Bullet list of unresolved questions.
 
-Be concise. Use the same language as the transcript throughout. Do not add commentary outside the Markdown.`
+Be concise. Use the same language as the transcript throughout, including headers. Do not add commentary outside the Markdown.`
 
 const ANALYZE_SYSTEM_PROMPT = `You are a meeting analysis expert. Given a meeting transcript:
 1. Identify the type of meeting (e.g., team standup, strategy session, client meeting, 1-on-1, retrospective, etc.)
@@ -53,14 +54,23 @@ Response format:
   ]
 }`
 
-const DEFAULT_FALLBACK: MeetingAnalysis = {
-  meetingType: 'Meeting',
-  options: [
-    { id: 'quick_summary', label: 'סיכום מהיר', description: 'סיכום מובנה של עיקרי הפגישה' },
-  ],
+function getDefaultFallback(locale: Locale): MeetingAnalysis {
+  return locale === 'he'
+    ? {
+        meetingType: 'פגישה',
+        options: [
+          { id: 'quick_summary', label: 'סיכום מהיר', description: 'סיכום מובנה של עיקרי הפגישה' },
+        ],
+      }
+    : {
+        meetingType: 'Meeting',
+        options: [
+          { id: 'quick_summary', label: 'Quick summary', description: "A structured summary of the meeting's main points" },
+        ],
+      }
 }
 
-export async function getAnalysisOptions(transcript: string): Promise<MeetingAnalysis> {
+export async function getAnalysisOptions(transcript: string, locale: Locale): Promise<MeetingAnalysis> {
   try {
     const message = await client.messages.create({
       model: 'claude-haiku-4-5',
@@ -70,15 +80,15 @@ export async function getAnalysisOptions(transcript: string): Promise<MeetingAna
     })
 
     const block = message.content[0]
-    if (block.type !== 'text') return DEFAULT_FALLBACK
+    if (block.type !== 'text') return getDefaultFallback(locale)
 
     const parsed = JSON.parse(block.text) as MeetingAnalysis
     if (!parsed.meetingType || !Array.isArray(parsed.options) || parsed.options.length === 0) {
-      return DEFAULT_FALLBACK
+      return getDefaultFallback(locale)
     }
     return parsed
   } catch {
-    return DEFAULT_FALLBACK
+    return getDefaultFallback(locale)
   }
 }
 

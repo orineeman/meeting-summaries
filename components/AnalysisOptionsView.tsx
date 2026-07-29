@@ -2,6 +2,7 @@
 
 import { useState } from 'react'
 import { AnalysisOption } from '@/lib/claude'
+import { useLocale } from '@/lib/i18n/LocaleProvider'
 
 interface Props {
   meetingType: string
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export default function AnalysisOptionsView({ meetingType, options, onSelect, onBack }: Props) {
+  const { t } = useLocale()
   const [selected, setSelected] = useState<string>(options[0]?.id ?? '')
 
   function handleConfirm() {
@@ -21,11 +23,11 @@ export default function AnalysisOptionsView({ meetingType, options, onSelect, on
   return (
     <div className="flex flex-col gap-6 w-full max-w-sm">
       <div className="text-center">
-        <p className="text-xs text-gray-400 uppercase tracking-wide mb-1">זיהינו</p>
+        <p className="text-xs text-gray-400 uppercase tracking-wide mb-1">{t('analysis.detectedLabel')}</p>
         <h2 className="text-base font-semibold text-gray-800">{meetingType}</h2>
       </div>
 
-      <p className="text-sm text-gray-500 text-center">מה תרצה לקבל מהפגישה הזו?</p>
+      <p className="text-sm text-gray-500 text-center">{t('analysis.prompt')}</p>
 
       <div className="flex flex-col gap-3">
         {options.map((option, i) => {
@@ -34,7 +36,7 @@ export default function AnalysisOptionsView({ meetingType, options, onSelect, on
             <button
               key={option.id}
               onClick={() => setSelected(option.id)}
-              className={`text-right rounded-xl border px-4 py-3 transition-all ${
+              className={`text-start rounded-xl border px-4 py-3 transition-all ${
                 isSelected
                   ? 'border-indigo-500 bg-indigo-50 shadow-sm'
                   : 'border-gray-200 bg-white hover:border-gray-300'
@@ -52,7 +54,7 @@ export default function AnalysisOptionsView({ meetingType, options, onSelect, on
                   <p className={`text-sm font-medium ${isSelected ? 'text-indigo-700' : 'text-gray-800'}`}>
                     {option.label}
                     {i === 0 && (
-                      <span className="mr-2 text-xs font-normal text-indigo-400">(ברירת מחדל)</span>
+                      <span className="me-2 text-xs font-normal text-indigo-400">{t('analysis.default')}</span>
                     )}
                   </p>
                   <p className="text-xs text-gray-500 mt-0.5">{option.description}</p>
@@ -68,13 +70,13 @@ export default function AnalysisOptionsView({ meetingType, options, onSelect, on
           onClick={handleConfirm}
           className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700 transition-colors"
         >
-          המשך
+          {t('analysis.continue')}
         </button>
         <button
           onClick={onBack}
           className="w-full py-2 text-sm text-gray-400 hover:text-gray-600 transition-colors"
         >
-          חזרה
+          {t('analysis.back')}
         </button>
       </div>
     </div>

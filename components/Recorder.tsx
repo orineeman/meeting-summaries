@@ -1,6 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState } from 'react'
+import { useLocale } from '@/lib/i18n/LocaleProvider'
 
 interface Props {
   onRecordingComplete: (blob: Blob, durationSec: number) => void
@@ -13,6 +14,7 @@ function formatTime(sec: number) {
 }
 
 export default function Recorder({ onRecordingComplete }: Props) {
+  const { t } = useLocale()
   const [recording, setRecording] = useState(false)
   const [elapsed, setElapsed] = useState(0)
   const [error, setError] = useState<string | null>(null)
@@ -62,7 +64,7 @@ export default function Recorder({ onRecordingComplete }: Props) {
         setElapsed(Math.round((Date.now() - startTimeRef.current) / 1000))
       }, 1000)
     } catch {
-      setError('Microphone access denied. Please allow microphone access and try again.')
+      setError(t('recorder.micDenied'))
     }
   }
 
@@ -89,12 +91,12 @@ export default function Recorder({ onRecordingComplete }: Props) {
             : 'bg-indigo-600 hover:bg-indigo-700'
         }`}
       >
-        {recording ? 'Stop' : 'Record'}
+        {recording ? t('recorder.stop') : t('recorder.record')}
       </button>
 
       {!recording && elapsed === 0 && (
         <p className="text-gray-400 text-sm text-center max-w-xs">
-          Press Record, then speak. When done, press Stop to transcribe and summarize.
+          {t('recorder.instructions')}
         </p>
       )}
 

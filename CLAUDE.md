@@ -44,6 +44,7 @@ Both API calls go through Next.js API routes — keys are never exposed to the c
 
 ```
 app/
+  layout.tsx               — root layout; resolves UI locale and sets <html lang/dir>
   page.tsx                 — main screen (Recorder → ProcessingView → AnalysisOptionsView → SummaryView)
   history/page.tsx         — past meetings list
   summary/[id]/page.tsx    — view one past meeting
@@ -54,13 +55,17 @@ app/
 components/
   Recorder.tsx             — record button, live timer
   ProcessingView.tsx       — progress steps UI (transcribing / analyzing / summarizing / done)
-  AnalysisOptionsView.tsx  — lets user pick which angle to summarize from (RTL/Hebrew UI)
+  AnalysisOptionsView.tsx  — lets user pick which angle to summarize from
   SummaryView.tsx          — renders summary + Copy/Share/Email/Save actions
   HistoryList.tsx          — list of saved meetings
+  LocaleToggle.tsx         — manual UI-language switch (see "UI language" below)
 lib/
   storage.ts               — localStorage CRUD for Meeting objects
   whisper.ts               — Groq/OpenAI Whisper API client
   claude.ts                — Anthropic SDK; getAnalysisOptions() + summarizeTranscript()
+  errors.ts                — apiError() helper; API routes return stable error codes, never raw upstream text
+  i18n/                    — UI chrome translation dictionary, locale resolution, LocaleProvider/useLocale()
+proxy.ts                   — resolves UI locale per request (geo/query/cookie) before every page and API route
 ```
 
 ## Flow
@@ -72,26 +77,47 @@ lib/
 
 ## Summary format
 
-Claude returns structured Markdown (language matches the meeting):
+Claude returns structured Markdown in a single language — whatever language the transcript was spoken in (headers included, e.g. `## Summary` for an English meeting, `## סיכום` for a Hebrew one):
 
 ```
-## Summary / סיכום
+## Summary
 [2–3 sentence overview]
 
-## Key Points / נקודות עיקריות
+## Key Points
 - ...
 
-## Action Items / אקשן איטמס
+## Action Items
 - [ ] [who] — [what] — [by when if mentioned]
 
-## Decisions / החלטות
+## Decisions
 - ...
 
-## Open Questions / נושאים פתוחים
+## Open Questions
 - ...
 ```
 
-Only sections with content are emitted.
+Only sections with content are emitted. This is independent of the UI chrome language below — an English meeting recorded from Israel still gets an English summary.
+
+## UI language (i18n)
+
+App chrome (buttons, labels, loading states, error messages — everything except the AI-generated
+summary content above) is Hebrew+RTL in Israel and English+LTR everywhere else, resolved per
+request by `proxy.ts` (Next's middleware convention, renamed `proxy` as of Next 16):
+
+1. `?lang=he` / `?lang=en` query param, if present — wins, and persists as the `locale` cookie.
+2. Existing `locale` cookie.
+3. `x-vercel-ip-country` request header (set by Vercel's edge network) — `IL` → `he`, else `en`.
+
+The resolved locale is written to the `locale` cookie and mirrored onto an `x-app-locale` request
+header so Server Components (`app/layout.tsx`, `app/history/page.tsx`) can read it immediately via
+`headers()` without waiting for the cookie to round-trip. Client components read it via
+`useLocale()` (`lib/i18n/LocaleProvider.tsx`), fed once at the root from the server-resolved value —
+no client-side re-detection, so there's no hydration mismatch. Translated strings live in
+`lib/i18n/dictionary.ts`.
+
+`x-vercel-ip-country` only exists on Vercel's edge network — locally and on non-Vercel hosts,
+geo-detection silently falls back to English. Use `?lang=he` while developing, or click the
+`LocaleToggle` in the header, which persists the choice as a cookie either way.
 
 ## Future
 

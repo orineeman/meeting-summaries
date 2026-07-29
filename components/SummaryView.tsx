@@ -2,7 +2,8 @@
 
 import { useState } from 'react'
 import ReactMarkdown from 'react-markdown'
-import { Meeting } from '@/lib/storage'
+import { Meeting, saveMeeting } from '@/lib/storage'
+import { useLocale } from '@/lib/i18n/LocaleProvider'
 
 interface Props {
   meeting: Meeting
@@ -11,8 +12,9 @@ interface Props {
 }
 
 export default function SummaryView({ meeting, onNewRecording, saved = false }: Props) {
+  const { t, locale } = useLocale()
   const [copied, setCopied] = useState(false)
-  const [saveLabel, setSaveLabel] = useState(saved ? 'Saved' : 'Save')
+  const [isSaved, setIsSaved] = useState(saved)
 
   async function handleCopy() {
     await navigator.clipboard.writeText(meeting.summary)
@@ -35,13 +37,13 @@ export default function SummaryView({ meeting, onNewRecording, saved = false }: 
   }
 
   function handleSave() {
-    const { saveMeeting } = require('@/lib/storage')
     saveMeeting(meeting)
-    setSaveLabel('Saved ✓')
+    setIsSaved(true)
   }
 
   const durationMin = Math.ceil(meeting.durationSec / 60)
-  const date = new Date(meeting.createdAt).toLocaleString()
+  const localeTag = locale === 'he' ? 'he-IL' : 'en-US'
+  const date = new Date(meeting.createdAt).toLocaleString(localeTag)
 
   return (
     <div className="flex flex-col gap-6 w-full max-w-2xl mx-auto">
@@ -63,26 +65,26 @@ export default function SummaryView({ meeting, onNewRecording, saved = false }: 
           onClick={handleCopy}
           className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-sm font-medium text-gray-700 transition-colors"
         >
-          {copied ? 'Copied ✓' : 'Copy'}
+          {copied ? t('summary.copied') : t('summary.copy')}
         </button>
         <button
           onClick={handleShare}
           className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-sm font-medium text-gray-700 transition-colors"
         >
-          Share
+          {t('summary.share')}
         </button>
         <button
           onClick={handleEmail}
           className="px-4 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-sm font-medium text-gray-700 transition-colors"
         >
-          Email
+          {t('summary.email')}
         </button>
         {!saved && (
           <button
             onClick={handleSave}
             className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-sm font-medium text-white transition-colors"
           >
-            {saveLabel}
+            {isSaved ? t('summary.savedCheck') : t('summary.save')}
           </button>
         )}
       </div>
@@ -91,7 +93,7 @@ export default function SummaryView({ meeting, onNewRecording, saved = false }: 
         onClick={onNewRecording}
         className="text-sm text-indigo-600 hover:underline self-start"
       >
-        ← New recording
+        <span aria-hidden className="inline-block rtl:rotate-180">←</span> {t('summary.newRecording')}
       </button>
     </div>
   )

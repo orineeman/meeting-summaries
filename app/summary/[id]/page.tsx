@@ -1,18 +1,24 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useSyncExternalStore } from 'react'
 import { useParams, notFound } from 'next/navigation'
 import Link from 'next/link'
 import SummaryView from '@/components/SummaryView'
-import { getMeeting, Meeting } from '@/lib/storage'
+import { getMeeting, subscribe, Meeting } from '@/lib/storage'
+import { useLocale } from '@/lib/i18n/LocaleProvider'
+
+function getServerSnapshot(): Meeting | null | undefined {
+  return undefined
+}
 
 export default function SummaryPage() {
+  const { t } = useLocale()
   const { id } = useParams<{ id: string }>()
-  const [meeting, setMeeting] = useState<Meeting | null | undefined>(undefined)
-
-  useEffect(() => {
-    setMeeting(getMeeting(id) ?? null)
-  }, [id])
+  const meeting = useSyncExternalStore(
+    subscribe,
+    () => getMeeting(id) ?? null,
+    getServerSnapshot,
+  )
 
   if (meeting === undefined) return null
   if (meeting === null) return notFound()
@@ -21,7 +27,7 @@ export default function SummaryPage() {
     <main className="min-h-screen bg-gray-50 flex flex-col">
       <header className="flex items-center gap-4 px-6 py-4 border-b border-gray-100 bg-white">
         <Link href="/history" className="text-indigo-600 hover:underline text-sm">
-          ← History
+          <span aria-hidden className="inline-block rtl:rotate-180">←</span> {t('app.history')}
         </Link>
       </header>
 

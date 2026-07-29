@@ -7,12 +7,26 @@ import Recorder from '@/components/Recorder'
 import ProcessingView from '@/components/ProcessingView'
 import SummaryView from '@/components/SummaryView'
 import AnalysisOptionsView from '@/components/AnalysisOptionsView'
+import LocaleToggle from '@/components/LocaleToggle'
 import { Meeting, saveMeeting } from '@/lib/storage'
 import { AnalysisOption, MeetingAnalysis } from '@/lib/claude'
+import { useLocale } from '@/lib/i18n/LocaleProvider'
+import { TranslationKey } from '@/lib/i18n/dictionary'
 
 type Phase = 'idle' | 'transcribing' | 'analyzing' | 'choosing' | 'summarizing' | 'done' | 'error'
 
+function errorKey(code: string): TranslationKey {
+  return (code === 'NO_AUDIO' ||
+    code === 'TRANSCRIBE_FAILED' ||
+    code === 'NO_TRANSCRIPT' ||
+    code === 'ANALYZE_FAILED' ||
+    code === 'SUMMARIZE_FAILED'
+    ? (`error.${code}` as const)
+    : 'error.UNKNOWN')
+}
+
 export default function Home() {
+  const { t, locale } = useLocale()
   const [phase, setPhase] = useState<Phase>('idle')
   const [meeting, setMeeting] = useState<Meeting | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
@@ -32,7 +46,7 @@ export default function Home() {
         method: 'POST',
         body: transcribeForm,
       })
-      if (!transcribeRes.ok) throw new Error((await transcribeRes.json()).error)
+      if (!transcribeRes.ok) throw new Error((await transcribeRes.json()).code)
       const { transcript: text } = await transcribeRes.json()
       setTranscript(text)
 
@@ -52,7 +66,7 @@ export default function Home() {
         await runSummarize(text, duration, undefined)
       }
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Something went wrong')
+      setErrorMsg(t(errorKey(err instanceof Error ? err.message : 'UNKNOWN')))
       setPhase('error')
     }
   }
@@ -63,7 +77,7 @@ export default function Home() {
     try {
       await runSummarize(transcript, durationSec, option)
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : 'Something went wrong')
+      setErrorMsg(t(errorKey(err instanceof Error ? err.message : 'UNKNOWN')))
       setPhase('error')
     }
   }
@@ -74,11 +88,12 @@ export default function Home() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ transcript: text, analysisOption: option }),
     })
-    if (!summarizeRes.ok) throw new Error((await summarizeRes.json()).error)
+    if (!summarizeRes.ok) throw new Error((await summarizeRes.json()).code)
     const { summary } = await summarizeRes.json()
 
     const firstLine = summary.split('\n').find((l: string) => l.replace(/^#+\s*/, '').trim())
-    const title = firstLine?.replace(/^#+\s*/, '').trim() ?? `Meeting – ${new Date().toLocaleDateString()}`
+    const localeTag = locale === 'he' ? 'he-IL' : 'en-US'
+    const title = firstLine?.replace(/^#+\s*/, '').trim() ?? `${t('meeting.titleFallback')} – ${new Date().toLocaleDateString(localeTag)}`
 
     const newMeeting: Meeting = {
       id: nanoid(),
@@ -105,10 +120,13 @@ export default function Home() {
   return (
     <main className="min-h-screen bg-gray-50 flex flex-col">
       <header className="flex items-center justify-between px-6 py-4 border-b border-gray-100 bg-white">
-        <h1 className="text-lg font-semibold text-gray-800">Meeting Summaries</h1>
-        <Link href="/history" className="text-sm text-indigo-600 hover:underline">
-          History
-        </Link>
+        <h1 className="text-lg font-semibold text-gray-800">{t('app.title')}</h1>
+        <div className="flex items-center gap-4">
+          <Link href="/history" className="text-sm text-indigo-600 hover:underline">
+            {t('app.history')}
+          </Link>
+          <LocaleToggle />
+        </div>
       </header>
 
       <div className="flex-1 flex flex-col items-center justify-center px-6 py-12">
@@ -140,7 +158,7 @@ export default function Home() {
               onClick={reset}
               className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-sm font-medium hover:bg-indigo-700"
             >
-              Try again
+              {t('error.tryAgain')}
             </button>
           </div>
         )}
