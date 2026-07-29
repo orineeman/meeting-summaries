@@ -119,6 +119,16 @@ no client-side re-detection, so there's no hydration mismatch. Translated string
 geo-detection silently falls back to English. Use `?lang=he` while developing, or click the
 `LocaleToggle` in the header, which persists the choice as a cookie either way.
 
+## Quality bar
+
+This app should look and feel like a professional, modern commercial product — not a prototype — in both UI and code. Concretely:
+
+- **UI/UX**: Favor current, high-quality patterns — clean typography, deliberate spacing/hierarchy, subtle motion/transitions, accessible contrast (WCAG AA), and a responsive layout that works as well on mobile as desktop. Avoid dated patterns (default browser form controls, jarring layout shifts, no loading/empty/error states). Every new screen or component needs explicit loading, empty, and error states, not just the happy path.
+- **Dependencies**: Don't bump Next.js, React, TypeScript, Tailwind, or the Anthropic/Groq/OpenAI SDKs just because a newer version exists — every upgrade is a deliberate, isolated change: check the changelog/breaking changes first, upgrade one dependency at a time, and run the app (build + manual smoke test of the recording→transcribe→summarize flow) before and after. Never bundle a dependency bump into an unrelated feature/fix PR. New code should still avoid deprecated APIs (e.g. old Next.js `pages/` patterns, legacy middleware conventions) — this is about not destabilizing what already works, not about staying on old APIs by default.
+- **Code quality**: Strongly-typed TypeScript throughout — no `any` unless truly unavoidable. Small, single-responsibility functions and components over monoliths. Follow existing naming and file conventions rather than introducing new ones ad hoc.
+- **Architecture**: Preserve the existing separation of concerns — `app/api/*` routes stay thin (validate input, delegate to `lib/`, return a response via `lib/errors.ts`), `lib/*` holds business logic and external integrations, `components/*` stay presentational. New features should extend this pattern, not bypass it.
+- When in doubt between "quick and working" and "how a top-tier product would do it," default to the latter for anything user-facing or that shapes the architecture.
+
 ## Future
 
 - Wrap with Capacitor for native iOS/Android (same codebase)
