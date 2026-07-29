@@ -54,7 +54,7 @@ export default function SummaryView({ meeting, onNewRecording, saved = false }: 
         </div>
       </div>
 
-      <div className="prose prose-sm max-w-none bg-white rounded-2xl border border-gray-100 shadow-sm p-6">
+      <div className="prose prose-sm prose-gray max-w-none bg-white rounded-2xl border border-gray-100 shadow-sm p-6 [&_*]:text-gray-900">
         <ReactMarkdown>{meeting.summary}</ReactMarkdown>
       </div>
 
