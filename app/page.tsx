@@ -6,18 +6,24 @@ import Link from 'next/link'
 import Recorder from '@/components/Recorder'
 import ProcessingView from '@/components/ProcessingView'
 import SummaryView from '@/components/SummaryView'
+import AnalysisOptionsView from '@/components/AnalysisOptionsView'
 import { Meeting, saveMeeting } from '@/lib/storage'
+import { AnalysisOption, MeetingAnalysis } from '@/lib/claude'
 
-type Phase = 'idle' | 'transcribing' | 'summarizing' | 'done' | 'error'
+type Phase = 'idle' | 'transcribing' | 'analyzing' | 'choosing' | 'summarizing' | 'done' | 'error'
 
 export default function Home() {
   const [phase, setPhase] = useState<Phase>('idle')
   const [meeting, setMeeting] = useState<Meeting | null>(null)
   const [errorMsg, setErrorMsg] = useState<string | null>(null)
+  const [transcript, setTranscript] = useState<string | null>(null)
+  const [durationSec, setDurationSec] = useState<number>(0)
+  const [analysisOptions, setAnalysisOptions] = useState<MeetingAnalysis | null>(null)
 
-  async function handleRecordingComplete(blob: Blob, durationSec: number) {
+  async function handleRecordingComplete(blob: Blob, duration: number) {
     setPhase('transcribing')
     setErrorMsg(null)
+    setDurationSec(duration)
 
     try {
       const transcribeForm = new FormData()
@@ -27,43 +33,73 @@ export default function Home() {
         body: transcribeForm,
       })
       if (!transcribeRes.ok) throw new Error((await transcribeRes.json()).error)
-      const { transcript } = await transcribeRes.json()
+      const { transcript: text } = await transcribeRes.json()
+      setTranscript(text)
 
-      setPhase('summarizing')
+      setPhase('analyzing')
 
-      const summarizeRes = await fetch('/api/summarize', {
+      const analyzeRes = await fetch('/api/analyze', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ transcript }),
+        body: JSON.stringify({ transcript: text }),
       })
-      if (!summarizeRes.ok) throw new Error((await summarizeRes.json()).error)
-      const { summary } = await summarizeRes.json()
-
-      const firstLine = summary.split('\n').find((l: string) => l.replace(/^#+\s*/, '').trim())
-      const title = firstLine?.replace(/^#+\s*/, '').trim() ?? `Meeting – ${new Date().toLocaleDateString()}`
-
-      const newMeeting: Meeting = {
-        id: nanoid(),
-        createdAt: new Date().toISOString(),
-        durationSec,
-        title,
-        transcript,
-        summary,
+      // analyze is best-effort — if it fails, fall through to a quick summary
+      if (analyzeRes.ok) {
+        const analysis: MeetingAnalysis = await analyzeRes.json()
+        setAnalysisOptions(analysis)
+        setPhase('choosing')
+      } else {
+        await runSummarize(text, duration, undefined)
       }
-
-      saveMeeting(newMeeting)
-      setMeeting(newMeeting)
-      setPhase('done')
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Something went wrong')
       setPhase('error')
     }
   }
 
+  async function handleOptionSelected(option: AnalysisOption) {
+    if (!transcript) return
+    setPhase('summarizing')
+    try {
+      await runSummarize(transcript, durationSec, option)
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Something went wrong')
+      setPhase('error')
+    }
+  }
+
+  async function runSummarize(text: string, duration: number, option: AnalysisOption | undefined) {
+    const summarizeRes = await fetch('/api/summarize', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ transcript: text, analysisOption: option }),
+    })
+    if (!summarizeRes.ok) throw new Error((await summarizeRes.json()).error)
+    const { summary } = await summarizeRes.json()
+
+    const firstLine = summary.split('\n').find((l: string) => l.replace(/^#+\s*/, '').trim())
+    const title = firstLine?.replace(/^#+\s*/, '').trim() ?? `Meeting – ${new Date().toLocaleDateString()}`
+
+    const newMeeting: Meeting = {
+      id: nanoid(),
+      createdAt: new Date().toISOString(),
+      durationSec: duration,
+      title,
+      transcript: text,
+      summary,
+    }
+
+    saveMeeting(newMeeting)
+    setMeeting(newMeeting)
+    setPhase('done')
+  }
+
   function reset() {
     setPhase('idle')
     setMeeting(null)
     setErrorMsg(null)
+    setTranscript(null)
+    setAnalysisOptions(null)
   }
 
   return (
@@ -80,8 +116,17 @@ export default function Home() {
           <Recorder onRecordingComplete={handleRecordingComplete} />
         )}
 
-        {(phase === 'transcribing' || phase === 'summarizing') && (
+        {(phase === 'transcribing' || phase === 'analyzing' || phase === 'summarizing') && (
           <ProcessingView step={phase} />
+        )}
+
+        {phase === 'choosing' && analysisOptions && (
+          <AnalysisOptionsView
+            meetingType={analysisOptions.meetingType}
+            options={analysisOptions.options}
+            onSelect={handleOptionSelected}
+            onBack={reset}
+          />
         )}
 
         {phase === 'done' && meeting && (

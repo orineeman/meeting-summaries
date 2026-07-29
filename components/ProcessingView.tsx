@@ -1,13 +1,14 @@
 'use client'
 
-type Step = 'transcribing' | 'summarizing' | 'done'
+type Step = 'transcribing' | 'analyzing' | 'summarizing' | 'done'
 
 interface Props {
   step: Step
 }
 
-const steps: { key: Step | 'done'; label: string }[] = [
+const steps: { key: Step; label: string }[] = [
   { key: 'transcribing', label: 'Transcribing audio...' },
+  { key: 'analyzing', label: 'Understanding meeting...' },
   { key: 'summarizing', label: 'Summarizing with Claude...' },
   { key: 'done', label: 'Done' },
 ]
