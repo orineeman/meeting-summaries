@@ -11,7 +11,7 @@ const en = {
   'error.NO_TRANSCRIPT': 'No transcript provided',
   'error.ANALYZE_FAILED': 'Analysis failed. Please try again.',
   'error.SUMMARIZE_FAILED': 'Summarization failed. Please try again.',
-  'error.RECORDING_TOO_SHORT': 'Recording is too short to transcribe reliably. Please record for at least a couple of seconds and try again.',
+  'error.RECORDING_TOO_SHORT': 'This audio is too short to transcribe reliably. Please use audio that’s at least a couple of seconds long and try again.',
   'error.DIARIZATION_FAILED': 'Speaker detection failed. Please try again.',
   'error.UNKNOWN': 'Something went wrong',
 
@@ -23,6 +23,11 @@ const en = {
   'recorder.participantsHint': '1 keeps transcription free; 2+ enables speaker detection',
   'recorder.participantsDecrease': 'Decrease participants',
   'recorder.participantsIncrease': 'Increase participants',
+  'recorder.uploadDivider': 'or',
+  'recorder.uploadButton': 'Upload a recording',
+  'recorder.uploadReading': 'Reading file...',
+  'recorder.uploadHint': 'MP3, WAV, M4A, WebM, and more',
+  'recorder.uploadError': "Couldn't read that audio file. Please try a different file.",
 
   'processing.transcribing': 'Transcribing audio...',
   'processing.analyzing': 'Understanding meeting...',
@@ -68,7 +73,7 @@ const he: DictionaryShape = {
   'error.NO_TRANSCRIPT': 'לא סופק תמלול',
   'error.ANALYZE_FAILED': 'הניתוח נכשל. נסה שוב.',
   'error.SUMMARIZE_FAILED': 'הסיכום נכשל. נסה שוב.',
-  'error.RECORDING_TOO_SHORT': 'ההקלטה קצרה מדי לתמלול אמין. הקלט לפחות כמה שניות ונסה שוב.',
+  'error.RECORDING_TOO_SHORT': 'האודיו קצר מדי לתמלול אמין. השתמש באודיו שאורכו לפחות כמה שניות ונסה שוב.',
   'error.DIARIZATION_FAILED': 'זיהוי הדוברים נכשל. נסה שוב.',
   'error.UNKNOWN': 'משהו השתבש',
 
@@ -80,6 +85,11 @@ const he: DictionaryShape = {
   'recorder.participantsHint': '1 משתתף שומר על תמלול חינמי; 2 ומעלה מפעיל זיהוי דוברים',
   'recorder.participantsDecrease': 'הפחת משתתפים',
   'recorder.participantsIncrease': 'הוסף משתתפים',
+  'recorder.uploadDivider': 'או',
+  'recorder.uploadButton': 'העלה הקלטה',
+  'recorder.uploadReading': 'קורא קובץ...',
+  'recorder.uploadHint': 'MP3, WAV, M4A, WebM ועוד',
+  'recorder.uploadError': 'לא ניתן היה לקרוא את קובץ האודיו. נסה קובץ אחר.',
 
   'processing.transcribing': 'מתמלל אודיו...',
   'processing.analyzing': 'מבין את הפגישה...',

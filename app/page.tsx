@@ -63,7 +63,7 @@ export default function Home() {
   const [speakerCount, setSpeakerCount] = useState<number | undefined>(undefined)
   const [analysisOptions, setAnalysisOptions] = useState<MeetingAnalysis | null>(null)
 
-  async function handleRecordingComplete(blob: Blob, duration: number, diarize: boolean) {
+  async function handleAudioReady(blob: Blob, duration: number, diarize: boolean) {
     setErrorMsg(null)
     setDurationSec(duration)
 
@@ -181,7 +181,7 @@ export default function Home() {
 
       <div className="flex-1 flex flex-col items-center justify-center px-6 py-12">
         {phase === 'idle' && (
-          <Recorder onRecordingComplete={handleRecordingComplete} />
+          <Recorder onAudioReady={handleAudioReady} />
         )}
 
         {(phase === 'transcribing' || phase === 'analyzing' || phase === 'summarizing') && (

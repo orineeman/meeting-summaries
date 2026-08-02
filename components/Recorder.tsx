@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLocale } from '@/lib/i18n/LocaleProvider'
 
 interface Props {
-  onRecordingComplete: (blob: Blob, durationSec: number, diarize: boolean) => void
+  onAudioReady: (blob: Blob, durationSec: number, diarize: boolean) => void
 }
 
 const MAX_PARTICIPANTS = 20
@@ -15,10 +15,40 @@ function formatTime(sec: number) {
   return `${m}:${s}`
 }
 
-export default function Recorder({ onRecordingComplete }: Props) {
+// Some containers (notably webm written progressively) report Infinity for
+// `duration` until playback is forced to seek near the end.
+function readAudioDuration(file: File): Promise<number> {
+  return new Promise((resolve, reject) => {
+    const audio = document.createElement('audio')
+    const url = URL.createObjectURL(file)
+    const cleanup = () => URL.revokeObjectURL(url)
+
+    audio.preload = 'metadata'
+    audio.onloadedmetadata = () => {
+      if (Number.isFinite(audio.duration)) {
+        cleanup()
+        resolve(audio.duration)
+        return
+      }
+      audio.currentTime = Number.MAX_SAFE_INTEGER
+      audio.ontimeupdate = () => {
+        cleanup()
+        resolve(Number.isFinite(audio.duration) ? audio.duration : 0)
+      }
+    }
+    audio.onerror = () => {
+      cleanup()
+      reject(new Error('DURATION_READ_FAILED'))
+    }
+    audio.src = url
+  })
+}
+
+export default function Recorder({ onAudioReady }: Props) {
   const { t } = useLocale()
   const [recording, setRecording] = useState(false)
   const [elapsed, setElapsed] = useState(0)
+  const [uploading, setUploading] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [participantCount, setParticipantCount] = useState(2)
 
@@ -26,6 +56,7 @@ export default function Recorder({ onRecordingComplete }: Props) {
   const chunksRef = useRef<Blob[]>([])
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const startTimeRef = useRef<number>(0)
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     return () => {
@@ -54,7 +85,7 @@ export default function Recorder({ onRecordingComplete }: Props) {
         stream.getTracks().forEach((t) => t.stop())
         const blob = new Blob(chunksRef.current, { type: recorder.mimeType })
         const dur = Math.round((Date.now() - startTimeRef.current) / 1000)
-        onRecordingComplete(blob, dur, participantCount > 1)
+        onAudioReady(blob, dur, participantCount > 1)
       }
 
       recorder.start(1000)
@@ -77,6 +108,23 @@ export default function Recorder({ onRecordingComplete }: Props) {
     setRecording(false)
   }
 
+  async function handleFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0]
+    e.target.value = ''
+    if (!file) return
+
+    setError(null)
+    setUploading(true)
+    try {
+      const duration = await readAudioDuration(file)
+      onAudioReady(file, Math.round(duration), participantCount > 1)
+    } catch {
+      setError(t('recorder.uploadError'))
+    } finally {
+      setUploading(false)
+    }
+  }
+
   return (
     <div className="flex flex-col items-center gap-6">
       {!recording && (
@@ -85,7 +133,7 @@ export default function Recorder({ onRecordingComplete }: Props) {
           <div className="flex items-center gap-1 rounded-full border border-gray-200 bg-white p-1">
             <button
               onClick={() => setParticipantCount((n) => Math.max(1, n - 1))}
-              disabled={participantCount <= 1}
+              disabled={participantCount <= 1 || uploading}
               aria-label={t('recorder.participantsDecrease')}
               className="w-8 h-8 rounded-full text-lg font-medium text-gray-500 transition-colors hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent"
             >
@@ -96,7 +144,7 @@ export default function Recorder({ onRecordingComplete }: Props) {
             </span>
             <button
               onClick={() => setParticipantCount((n) => Math.min(MAX_PARTICIPANTS, n + 1))}
-              disabled={participantCount >= MAX_PARTICIPANTS}
+              disabled={participantCount >= MAX_PARTICIPANTS || uploading}
               aria-label={t('recorder.participantsIncrease')}
               className="w-8 h-8 rounded-full text-lg font-medium text-gray-500 transition-colors hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent"
             >
@@ -116,7 +164,8 @@ export default function Recorder({ onRecordingComplete }: Props) {
 
       <button
         onClick={recording ? stopRecording : startRecording}
-        className={`w-24 h-24 rounded-full text-white text-sm font-semibold shadow-lg transition-all active:scale-95 ${
+        disabled={uploading}
+        className={`w-24 h-24 rounded-full text-white text-sm font-semibold shadow-lg transition-all active:scale-95 disabled:opacity-40 disabled:active:scale-100 ${
           recording
             ? 'bg-red-500 hover:bg-red-600'
             : 'bg-indigo-600 hover:bg-indigo-700'
@@ -129,6 +178,32 @@ export default function Recorder({ onRecordingComplete }: Props) {
         <p className="text-gray-400 text-sm text-center max-w-xs">
           {t('recorder.instructions')}
         </p>
+      )}
+
+      {!recording && (
+        <div className="flex flex-col items-center gap-2 w-full max-w-xs">
+          <div className="flex items-center gap-3 w-full">
+            <div className="h-px flex-1 bg-gray-200" />
+            <span className="text-xs text-gray-400">{t('recorder.uploadDivider')}</span>
+            <div className="h-px flex-1 bg-gray-200" />
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="audio/*"
+            onChange={handleFileSelected}
+            className="hidden"
+          />
+          <button
+            onClick={() => fileInputRef.current?.click()}
+            disabled={uploading}
+            className="px-4 py-2 rounded-full border border-gray-200 bg-white text-sm font-medium text-gray-700 transition-colors hover:bg-gray-50 disabled:opacity-50"
+          >
+            {uploading ? t('recorder.uploadReading') : t('recorder.uploadButton')}
+          </button>
+          <span className="text-[11px] text-gray-400 text-center">{t('recorder.uploadHint')}</span>
+        </div>
       )}
 
       {error && (
