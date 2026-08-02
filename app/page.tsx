@@ -10,6 +10,7 @@ import AnalysisOptionsView from '@/components/AnalysisOptionsView'
 import LocaleToggle from '@/components/LocaleToggle'
 import { Meeting, saveMeeting } from '@/lib/storage'
 import { AnalysisOption, MeetingAnalysis } from '@/lib/claude'
+import type { TranscriptSegment } from '@/lib/whisper'
 import { useLocale } from '@/lib/i18n/LocaleProvider'
 import { TranslationKey } from '@/lib/i18n/dictionary'
 
@@ -35,9 +36,16 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-async function pollDiarizedTranscription(jobId: string): Promise<{ transcript: string; speakerCount: number }> {
+async function pollDiarizedTranscription(
+  jobId: string,
+  groqSegments: TranscriptSegment[]
+): Promise<{ transcript: string; speakerCount: number }> {
   for (;;) {
-    const res = await fetch(`/api/transcribe/status?id=${jobId}`)
+    const res = await fetch('/api/transcribe/status', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jobId, groqSegments }),
+    })
     if (!res.ok) throw new Error((await res.json()).code)
     const data = await res.json()
     if (data.status === 'completed') return { transcript: data.transcript, speakerCount: data.speakerCount }
@@ -81,7 +89,7 @@ export default function Home() {
       let text: string
       let speakers: number | undefined
       if (diarize) {
-        const result = await pollDiarizedTranscription(transcribeData.jobId)
+        const result = await pollDiarizedTranscription(transcribeData.jobId, transcribeData.groqSegments)
         text = result.transcript
         speakers = result.speakerCount
       } else {

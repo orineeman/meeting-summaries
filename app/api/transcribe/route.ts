@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { startDiarizedTranscription, transcribeAudio } from '@/lib/whisper'
+import { startPyannoteDiarization, transcribeAudio, transcribeWithTimestamps } from '@/lib/whisper'
 import { apiError } from '@/lib/errors'
 
 export async function POST(req: NextRequest) {
@@ -12,8 +12,22 @@ export async function POST(req: NextRequest) {
     const blob = file as Blob
 
     if (form.get('diarize') === 'true') {
-      const jobId = await startDiarizedTranscription(blob)
-      return NextResponse.json({ jobId })
+      const [transcribeResult, diarizeResult] = await Promise.allSettled([
+        transcribeWithTimestamps(blob),
+        startPyannoteDiarization(blob),
+      ])
+
+      if (transcribeResult.status === 'rejected') {
+        return apiError('TRANSCRIBE_FAILED', 500, transcribeResult.reason)
+      }
+      if (diarizeResult.status === 'rejected') {
+        return apiError('DIARIZATION_FAILED', 500, diarizeResult.reason)
+      }
+
+      return NextResponse.json({
+        jobId: diarizeResult.value,
+        groqSegments: transcribeResult.value.segments,
+      })
     }
 
     const transcript = await transcribeAudio(blob)
